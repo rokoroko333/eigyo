@@ -1,0 +1,36 @@
+{
+  "name": "eigyo",
+  "version": "0.1.0",
+  "description": "日本のお店・会社サイト向けの営業時間ライブラリ。祝日・定休日・振替定休・深夜営業に対応し、「営業中」表示と構造化データ（JSON-LD）を生成します。",
+  "keywords": [
+    "japan", "business-hours", "opening-hours", "holidays", "japanese-holidays",
+    "json-ld", "schema.org", "local-business", "seo", "営業時間", "祝日", "定休日"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": ["src", "index.d.ts", "README.md", "README.en.md", "LICENSE"],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "example": "node examples/basic.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YOUR_GITHUB_NAME/eigyo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YOUR_GITHUB_NAME/eigyo/issues"
+  },
+  "homepage": "https://github.com/YOUR_GITHUB_NAME/eigyo#readme"
+}

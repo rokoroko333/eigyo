@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eigyo — 営業中表示のサンプル</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #fff; --fg: #222; --open: #0a7d3b; --closed: #b3261e; --muted: #666; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #161616; --fg: #eee; --open: #5fd38d; --closed: #ff8a80; --muted: #aaa; } }
+    body { font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--bg); color: var(--fg); max-width: 32rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7; }
+    .status { font-weight: 700; font-size: 1.25rem; }
+    .status[data-open="true"] { color: var(--open); }
+    .status[data-open="false"] { color: var(--closed); }
+    .next { color: var(--muted); }
+    table { border-collapse: collapse; margin-top: 1rem; }
+    td { padding: .25rem 1rem .25rem 0; }
+  </style>
+</head>
+<body>
+  <!-- ローカルで見るときは `npx serve .` などでフォルダを配信してから開いてください -->
+  <p class="status" id="status">読み込み中…</p>
+  <p class="next" id="next"></p>
+  <table id="hours"></table>
+  <p id="closed"></p>
+
+  <script type="module">
+    // npm で入れた場合は: import { ... } from 'eigyo';
+    import { defineBusiness, describeStatus, weeklyTable, formatClosedDays } from '../src/index.js';
+
+    const shop = defineBusiness({
+      name: 'サンプル食堂',
+      weekly: {
+        tue: ['11:30-14:00', '17:00-22:00'], wed: ['11:30-14:00', '17:00-22:00'],
+        thu: ['11:30-14:00', '17:00-22:00'], fri: ['11:30-14:00', '17:00-翌1:00'],
+        sat: '11:30-翌1:00', sun: '11:30-21:00',
+      },
+      closedDays: ['mon'],
+      closedDayOnHoliday: 'next-day',
+    });
+
+    function render() {
+      const { label, nextLabel, status } = describeStatus(shop);
+      const el = document.getElementById('status');
+      el.textContent = label;
+      el.dataset.open = String(status.open);
+      document.getElementById('next').textContent = nextLabel ?? '';
+    }
+
+    document.getElementById('hours').innerHTML = weeklyTable(shop)
+      .map((r) => `<tr><td>${r.label}</td><td>${r.text}</td></tr>`).join('');
+    document.getElementById('closed').textContent = `定休日：${formatClosedDays(shop)}`;
+
+    render();
+    setInterval(render, 60_000); // 1分ごとに更新
+  </script>
+</body>
+</html>
