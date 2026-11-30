@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node: [18, 20, 22]
+        node: [20, 22, 24]
         tz: ['Asia/Tokyo', 'UTC', 'America/Los_Angeles']
     env:
       TZ: ${{ matrix.tz }}

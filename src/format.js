@@ -9,12 +9,14 @@ export function formatPeriods(periods, { separator = ' / ', timeStyle = 'next', 
     .join(separator);
 }
 
+const MON_FIRST = [1, 2, 3, 4, 5, 6, 0];
 const NTH_JA = { 1: '第1', 2: '第2', 3: '第3', 4: '第4', 5: '第5', last: '最終' };
 
 /** 定休日の説明文。例: "水曜日、第3火曜日（祝日の場合は翌日）" */
 export function formatClosedDays(biz) {
-  const weeklyClosed = WEEKDAY_KEYS
-    .map((k, i) => (biz.weekly[k].length === 0 ? `${WEEKDAY_JA[i]}曜日` : null))
+  // 月曜始まりで並べる
+  const weeklyClosed = MON_FIRST
+    .map((i) => (biz.weekly[WEEKDAY_KEYS[i]].length === 0 ? `${WEEKDAY_JA[i]}曜日` : null))
     .filter(Boolean);
   const rules = biz.closedDays.map((r) =>
     `${r.nth === null ? '' : NTH_JA[r.nth]}${WEEKDAY_JA[r.weekday]}曜日`);
@@ -36,11 +38,17 @@ export function weeklyTable(biz, { startOn = 'mon', closedLabel = '定休日', t
     const key = WEEKDAY_KEYS[idx];
     const periods = biz.weekly[key];
     const everyWeekClosed = biz.closedDays.some((r) => r.weekday === idx && r.nth === null);
+    const open = periods.length > 0 && !everyWeekClosed;
+    // 第n曜日の定休は表の行に注記する（例: "第3火曜日は定休日"）
+    const nth = biz.closedDays.filter((r) => r.weekday === idx && r.nth !== null);
     return {
       weekday: key,
       label: WEEKDAY_JA[idx],
-      open: periods.length > 0 && !everyWeekClosed,
-      text: periods.length && !everyWeekClosed ? formatPeriods(periods, { timeStyle }) : closedLabel,
+      open,
+      text: open ? formatPeriods(periods, { timeStyle }) : closedLabel,
+      note: open && nth.length
+        ? `${nth.map((r) => `${NTH_JA[r.nth]}${WEEKDAY_JA[idx]}曜日`).join('・')}は${closedLabel}`
+        : null,
     };
   });
 }

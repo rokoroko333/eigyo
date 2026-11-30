@@ -7,6 +7,7 @@
     "json-ld", "schema.org", "local-business", "seo", "営業時間", "祝日", "定休日"
   ],
   "license": "MIT",
+  "author": "moomin-bouya",
   "type": "module",
   "main": "./src/index.js",
   "types": "./index.d.ts",
@@ -19,18 +20,19 @@
   "files": ["src", "index.d.ts", "README.md", "README.en.md", "LICENSE"],
   "sideEffects": false,
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "example": "node examples/basic.mjs"
+    "example": "node examples/basic.mjs",
+    "prepublishOnly": "npm test"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/YOUR_GITHUB_NAME/eigyo.git"
+    "url": "git+https://github.com/rokoroko333/eigyo.git"
   },
   "bugs": {
-    "url": "https://github.com/YOUR_GITHUB_NAME/eigyo/issues"
+    "url": "https://github.com/rokoroko333/eigyo/issues"
   },
-  "homepage": "https://github.com/YOUR_GITHUB_NAME/eigyo#readme"
+  "homepage": "https://github.com/rokoroko333/eigyo#readme"
 }

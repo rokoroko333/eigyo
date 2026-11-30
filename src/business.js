@@ -1,7 +1,7 @@
 import {
-  WEEKDAY_KEYS, addDays, weekdayOf, nthOfMonth, isLastOfMonth, zonedParts, parseDate,
+  WEEKDAY_KEYS, addDays, weekdayOf, nthOfMonth, isLastOfMonth, zonedParts, parseDate, assertTimeZone,
 } from './date.js';
-import { getHolidayName } from './holidays.js';
+import { holidayNameForSchedule as getHolidayName } from './holidays.js';
 import { parsePeriods } from './time.js';
 
 const NTH_RE = /^(1st|2nd|3rd|4th|5th|last)-(sun|mon|tue|wed|thu|fri|sat)$/;
@@ -34,6 +34,18 @@ function parseSpecial(entry) {
 const HOLIDAY_POLICIES = ['weekly', 'closed', 'sunday', 'saturday'];
 const CLOSED_ON_HOLIDAY = ['closed', 'open', 'next-day'];
 
+/** 日をまたぐ営業時間が翌日の営業時間と重なっていないか */
+function assertNoOvernightOverlap(weekly) {
+  WEEKDAY_KEYS.forEach((key, i) => {
+    const nextKey = WEEKDAY_KEYS[(i + 1) % 7];
+    const lastEnd = Math.max(0, ...weekly[key].map((p) => p.end));
+    const nextStart = weekly[nextKey][0]?.start;
+    if (lastEnd > 1440 && nextStart !== undefined && nextStart < lastEnd - 1440) {
+      throw new RangeError(`${key} の深夜営業が ${nextKey} の営業時間と重なっています`);
+    }
+  });
+}
+
 /**
  * 店舗の営業情報を定義する。
  * @param {import('../index').BusinessConfig} config
@@ -45,24 +57,40 @@ export function defineBusiness(config = {}) {
   for (const key of Object.keys(config.weekly ?? {})) {
     if (!WEEKDAY_KEYS.includes(key)) throw new TypeError(`weekly のキーが正しくありません: ${key}`);
   }
+  assertNoOvernightOverlap(weekly);
 
+  const holidayError = () => new TypeError(
+    `onHoliday は ${HOLIDAY_POLICIES.join(' / ')} か営業時間（例: "10:00-15:00"）を指定してください`,
+  );
   let onHoliday = config.onHoliday ?? 'weekly';
   let holidayPeriods = null;
-  if (typeof onHoliday === 'object' || (typeof onHoliday === 'string' && /\d/.test(onHoliday))) {
-    holidayPeriods = parsePeriods(onHoliday.hours ?? onHoliday);
+  if (Array.isArray(onHoliday) || (typeof onHoliday === 'string' && /\d/.test(onHoliday))) {
+    holidayPeriods = parsePeriods(onHoliday);
+    onHoliday = 'custom';
+  } else if (onHoliday && typeof onHoliday === 'object') {
+    if (!('hours' in onHoliday) || onHoliday.hours == null || onHoliday.hours === false) throw holidayError();
+    holidayPeriods = parsePeriods(onHoliday.hours);
     onHoliday = 'custom';
   } else if (!HOLIDAY_POLICIES.includes(onHoliday)) {
-    throw new TypeError(`onHoliday は ${HOLIDAY_POLICIES.join(' / ')} か営業時間を指定してください`);
+    throw holidayError();
   }
 
   const closedOnHoliday = config.closedDayOnHoliday ?? 'closed';
   if (!CLOSED_ON_HOLIDAY.includes(closedOnHoliday)) {
     throw new TypeError(`closedDayOnHoliday は ${CLOSED_ON_HOLIDAY.join(' / ')} のいずれかです`);
   }
+  if (onHoliday === 'closed' && closedOnHoliday === 'next-day') {
+    throw new TypeError(
+      "onHoliday: 'closed'（祝日は休み）と closedDayOnHoliday: 'next-day'（定休日が祝日なら営業して翌日休む）は同時に指定できません",
+    );
+  }
+
+  const timeZone = config.timeZone ?? 'Asia/Tokyo';
+  assertTimeZone(timeZone);
 
   return Object.freeze({
     name: config.name ?? '',
-    timeZone: config.timeZone ?? 'Asia/Tokyo',
+    timeZone,
     weekly: Object.freeze(weekly),
     closedDays: Object.freeze((config.closedDays ?? []).map(parseClosedRule)),
     onHoliday,
@@ -89,12 +117,20 @@ function matchesClosedRule(biz, date) {
   });
 }
 
-/** 「定休日が祝日の場合は翌日休み」で休みになる日か */
+/** 祝日に当たったため営業日になった定休日か（臨時の指定がある日は除く） */
+function isHolidayClosedDay(biz, date) {
+  return getHolidayName(date) !== null && matchesClosedRule(biz, date) && !findSpecial(biz, date);
+}
+
+/**
+ * 振替の定休日か：祝日の定休日（の連続した祝日）が明けた最初の日。
+ * その日がもともと休み（定休日・営業時間のない曜日）なら振替はしない。
+ */
 function isShiftedClosed(biz, date) {
   if (biz.closedDayOnHoliday !== 'next-day') return false;
   let d = addDays(date, -1);
-  for (let i = 0; i < 10 && getHolidayName(d); i++) {
-    if (matchesClosedRule(biz, d)) return true;
+  for (let i = 0; i < 14 && getHolidayName(d); i++) {
+    if (isHolidayClosedDay(biz, d)) return true;
     d = addDays(d, -1);
   }
   return false;
@@ -134,14 +170,17 @@ export function getDaySchedule(biz, date) {
   if (isClosedDay && (!holidayName || biz.closedDayOnHoliday === 'closed')) {
     return result('closedDay', []);
   }
-  if (!holidayName && isShiftedClosed(biz, date)) {
+  if (!holidayName && biz.weekly[weekday].length && isShiftedClosed(biz, date)) {
     return result('closedDayShifted', []);
   }
 
   if (holidayName && biz.onHoliday !== 'weekly') {
     if (biz.onHoliday === 'closed') return result('holiday', []);
     if (biz.onHoliday === 'custom') return result('holiday', biz.holidayPeriods);
-    return result('holiday', biz.weekly[biz.onHoliday === 'sunday' ? 'sun' : 'sat']);
+    // 「祝日は日曜（土曜）と同じ」：その曜日が毎週の定休日なら祝日も休み
+    const idx = biz.onHoliday === 'sunday' ? 0 : 6;
+    if (biz.closedDays.some((r) => r.weekday === idx && r.nth === null)) return result('holiday', []);
+    return result('holiday', biz.weekly[WEEKDAY_KEYS[idx]]);
   }
 
   const periods = biz.weekly[weekday];

@@ -22,7 +22,7 @@ export function parsePeriod(input) {
       `終了時刻は開始時刻より後にしてください（深夜営業は "18:00-26:00" または "18:00-翌2:00"）: ${input}`,
     );
   }
-  if (end > 2880) throw new RangeError(`営業時間が長すぎます: ${input}`);
+  if (end > 2880 || end - start > 1440) throw new RangeError(`営業時間が長すぎます（24時間まで）: ${input}`);
   return { start, end };
 }
 
