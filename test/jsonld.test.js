@@ -15,15 +15,18 @@ const shop = defineBusiness({
 test('毎週の営業時間を曜日でまとめる', () => {
   const ld = toJsonLd(shop, { from: '2026-12-01', days: 30 });
   assert.equal(ld['@type'], 'LocalBusiness');
-  assert.deepEqual(ld.openingHoursSpecification, [
+  assert.deepEqual(ld.openingHoursSpecification.filter((s) => !s.validFrom), [
     { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '09:00', closes: '18:00' },
     { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Saturday'], opens: '09:00', closes: '12:00' },
   ]);
 });
 
-test('祝日・臨時営業を specialOpeningHoursSpecification に出す', () => {
+test('祝日・臨時営業は既定で openingHoursSpecification に validFrom / validThrough 付きで出す（Google の書き方）', () => {
   const ld = toJsonLd(shop, { from: '2026-11-01', days: 60 });
-  const byDate = Object.fromEntries(ld.specialOpeningHoursSpecification.map((s) => [s.validFrom, s]));
+  assert.equal('specialOpeningHoursSpecification' in ld, false);
+  const byDate = Object.fromEntries(
+    ld.openingHoursSpecification.filter((s) => s.validFrom).map((s) => [s.validFrom, s]),
+  );
   assert.equal(byDate['2026-11-03'].opens, '00:00'); // 文化の日は休業
   assert.equal(byDate['2026-11-03'].closes, '00:00');
   assert.equal(byDate['2026-12-26'].opens, '10:00');
@@ -60,4 +63,44 @@ test('script タグは HTML に安全に埋め込める', () => {
   assert.ok(html.startsWith('<script type="application/ld+json">'));
   assert.equal(html.match(/<\/script>/g).length, 1);
   assert.ok(html.includes('\\u003c/script>'));
+});
+
+test('specialHoursProperty で schema.org の specialOpeningHoursSpecification にも出せる', () => {
+  const ld = toJsonLd(shop, { from: '2026-11-01', days: 60, specialHoursProperty: 'specialOpeningHoursSpecification' });
+  assert.ok(ld.openingHoursSpecification.every((s) => !s.validFrom));
+  assert.ok(ld.specialOpeningHoursSpecification.some((s) => s.validFrom === '2026-11-03'));
+  assert.throws(() => toJsonLd(shop, { specialHoursProperty: 'special' }), /specialHoursProperty/);
+});
+
+test('同じ時間の特別な日が続くときは1つの期間にまとめる', () => {
+  const b = defineBusiness({
+    name: '店', weekly: { mon: '9:00-18:00', tue: '9:00-18:00', wed: '9:00-18:00', thu: '9:00-18:00', fri: '9:00-18:00' },
+    special: [{ from: '2026-12-29', to: '2027-01-03', closed: true }],
+  });
+  const ld = toJsonLd(b, { from: '2026-12-28', days: 10, address: '東京都' });
+  const special = ld.openingHoursSpecification.filter((s) => s.validFrom);
+  // 12/29（火）〜1/1（金）は平日の休業。1/2・1/3 は土日でもともと休みなので出さない
+  assert.deepEqual(special, [
+    { '@type': 'OpeningHoursSpecification', opens: '00:00', closes: '00:00', validFrom: '2026-12-29', validThrough: '2027-01-01' },
+  ]);
+});
+
+test('24時間営業は 00:00〜23:59', () => {
+  const b = defineBusiness({ name: '店', weekly: { mon: '0:00-24:00' } });
+  const ld = toJsonLd(b, { from: '2026-12-01', days: 1, address: '東京都' });
+  assert.deepEqual(ld.openingHoursSpecification[0], {
+    '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday'], opens: '00:00', closes: '23:59',
+  });
+});
+
+test('name が空なら出力せず、name・address がないと警告する', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const ld = toJsonLd(defineBusiness({ weekly: { mon: '10:00-18:00' } }), { from: '2026-12-01', days: 1 });
+  assert.equal('name' in ld, false);
+  assert.equal(warn.mock.callCount(), 1);
+});
+
+test('from を省くと at（既定は現在）のお店の日付から出す', () => {
+  const ld = toJsonLd(shop, { at: new Date('2026-11-02T15:30:00Z'), days: 1 }); // JST 11/3 0:30
+  assert.equal(ld.openingHoursSpecification.find((s) => s.validFrom)?.validFrom, '2026-11-03');
 });

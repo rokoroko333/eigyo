@@ -58,16 +58,43 @@ export function daysInMonth(year, month) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-/** Date（省略時は現在時刻）を、指定タイムゾーンでの日付と 0時からの分数に変換する */
+const formatters = new Map();
+
+function formatterFor(timeZone) {
+  let fmt = formatters.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
+    formatters.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
+/** タイムゾーン名が正しいか確かめる。正しくなければ RangeError */
+export function assertTimeZone(timeZone) {
+  try {
+    formatterFor(timeZone);
+  } catch {
+    throw new RangeError(`timeZone が正しくありません（例: "Asia/Tokyo"）: ${timeZone}`);
+  }
+}
+
+/**
+ * 日時を、指定タイムゾーンでの日付と 0時からの分数に変換する。
+ * at: Date かエポックミリ秒（省略時は現在時刻）。文字列は解釈が実行環境に左右されるため受け付けない
+ */
 export function zonedParts(at, timeZone) {
+  if (at != null && !(at instanceof Date) && typeof at !== 'number') {
+    throw new TypeError(
+      `日時は Date かエポックミリ秒で指定してください（文字列は不可。例: new Date('2026-12-01T10:30:00+09:00')）: ${at}`,
+    );
+  }
   const date = at instanceof Date ? at : new Date(at ?? Date.now());
-  if (Number.isNaN(date.getTime())) throw new TypeError('無効な日時です');
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
-  const p = Object.fromEntries(fmt.formatToParts(date).map((x) => [x.type, x.value]));
+  if (Number.isNaN(date.getTime())) throw new TypeError(`無効な日時です: ${at}`);
+  const p = Object.fromEntries(formatterFor(timeZone).formatToParts(date).map((x) => [x.type, x.value]));
   return {
     date: `${p.year}-${p.month}-${p.day}`,
     minutes: (+p.hour % 24) * 60 + +p.minute,

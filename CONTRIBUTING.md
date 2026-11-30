@@ -5,9 +5,9 @@
 ## 開発
 
 ```sh
-git clone https://github.com/YOUR_GITHUB_NAME/eigyo.git
+git clone https://github.com/rokoroko333/eigyo.git
 cd eigyo
-npm test          # Node.js 18 以上。依存パッケージのインストールは不要です
+npm test          # Node.js 20 以上。依存パッケージのインストールは不要です
 npm run example
 ```
 
@@ -17,6 +17,14 @@ npm run example
 - 実在のお店でよくある営業ルールで、まだ書けないもの（Issue で例を教えてください）
 - `describeStatus` の文言の改善、英語など他言語の文言
 - ドキュメント、Astro / Next.js / WordPress などでの使い方の例
+
+## 毎年2月の祝日更新
+
+内閣府は毎年2月に翌年の祝日を発表します（[国民の祝日について](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)）。発表されたら次の3つを更新してください。
+
+1. `test/fixtures/cao-holidays-2020-2027.json` に翌年の日付を足す（ファイル名の年も更新）
+2. `src/holidays.js` の `CONFIRMED_THROUGH` を翌年にする
+3. `npm test` が通ることを確かめる。計算と発表が食い違ったら Issue にしてください
 
 ## Pull Request のお願い
 

@@ -1,10 +1,13 @@
 // 日本の祝日（「国民の祝日に関する法律」に基づく）。
 // 対応範囲は 2020〜2099 年。春分・秋分の日は天文計算による近似式で求めた予測値で、
-// 正式には前年2月の官報で確定します。将来の法改正は反映されません。
+// 正式には前年2月の官報で確定します（確定済みは CONFIRMED_THROUGH 年まで）。将来の法改正は反映されません。
 
 import { formatDate, weekdayOf, addDays, parseDate } from './date.js';
 
 export const SUPPORTED_YEARS = Object.freeze({ min: 2020, max: 2099 });
+
+/** 内閣府が祝日を発表済みの最後の年。これより後は計算による予測値（毎年2月に更新） */
+export const CONFIRMED_THROUGH = 2027;
 
 const cache = new Map();
 
@@ -53,22 +56,22 @@ function buildYear(year) {
   add(11, 3, '文化の日');
   add(11, 23, '勤労感謝の日');
 
-  const national = [...map.keys()].sort();
+  // 「国民の祝日」だけの集合（法第3条第2項・第3項はこれを基準にする）
+  const national = new Set(map.keys());
 
-  // 国民の休日：前日と翌日が祝日に挟まれた平日
+  // 国民の休日（法第3条第3項）：前日と翌日が「国民の祝日」である、「国民の祝日」でない日
   for (const date of national) {
     const next = addDays(date, 1);
-    const after = addDays(date, 2);
-    if (!map.has(next) && map.has(after) && weekdayOf(next) !== 0) {
+    if (!national.has(next) && national.has(addDays(date, 2))) {
       map.set(next, '国民の休日');
     }
   }
 
-  // 振替休日：祝日が日曜なら、その後の最初の「祝日でない日」が休日
+  // 振替休日（法第3条第2項）：「国民の祝日」が日曜なら、その後の最も近い「国民の祝日」でない日
   for (const date of national) {
     if (weekdayOf(date) !== 0) continue;
     let d = addDays(date, 1);
-    while (map.has(d)) d = addDays(d, 1);
+    while (national.has(d)) d = addDays(d, 1);
     if (parseDate(d).year === year) map.set(d, '振替休日');
   }
 
@@ -90,12 +93,32 @@ export function getHolidays(year) {
   return [...cache.get(year)].map(([date, name]) => ({ date, name }));
 }
 
-/** 祝日名を返す。祝日でなければ null */
+/** 祝日名を返す。祝日でなければ null。対応範囲外の年は RangeError */
 export function getHolidayName(date) {
   const { year } = parseDate(date);
   assertYear(year);
   if (!cache.has(year)) cache.set(year, buildYear(year));
   return cache.get(year).get(date) ?? null;
+}
+
+let warnedOutOfRange = false;
+
+/**
+ * 営業判定用。対応範囲外の年は「祝日なし」として扱い、例外にしない（警告は1回だけ）。
+ * @internal
+ */
+export function holidayNameForSchedule(date) {
+  const { year } = parseDate(date);
+  if (year < SUPPORTED_YEARS.min || year > SUPPORTED_YEARS.max) {
+    if (!warnedOutOfRange && typeof console !== 'undefined') {
+      warnedOutOfRange = true;
+      console.warn(
+        `[eigyo] ${SUPPORTED_YEARS.min}〜${SUPPORTED_YEARS.max} 年以外の日付は祝日なしとして扱います: ${date}`,
+      );
+    }
+    return null;
+  }
+  return getHolidayName(date);
 }
 
 export function isHoliday(date) {

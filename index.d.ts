@@ -9,22 +9,22 @@ export type ClosedDayRule =
   | WeekdayKey
   | `${'1st' | '2nd' | '3rd' | '4th' | '5th' | 'last'}-${WeekdayKey}`;
 
-export interface SpecialDay {
-  /** 1日だけのとき */
-  date?: string;
-  /** 期間のとき */
-  from?: string;
-  to?: string;
-  /** 省略するか closed: true で休業 */
+interface SpecialDayBase {
+  /** 省略するか closed: true で休業（hours を書き忘れると休業になります） */
   hours?: HoursInput;
   closed?: boolean;
   /** 例: "年末年始休業"、"短縮営業" */
   note?: string;
 }
 
+/** 1日だけ（date）か、期間（from〜to。to を省くと from の1日だけ） */
+export type SpecialDay =
+  | (SpecialDayBase & { date: string; from?: never; to?: never })
+  | (SpecialDayBase & { from: string; to?: string; date?: never });
+
 export interface BusinessConfig {
   name?: string;
-  /** 既定: "Asia/Tokyo" */
+  /** 既定: "Asia/Tokyo"。夏時間のある地域は想定していません */
   timeZone?: string;
   /** 書かなかった曜日は休み */
   weekly?: Partial<Record<WeekdayKey, HoursInput>>;
@@ -34,14 +34,17 @@ export interface BusinessConfig {
    * - "weekly"（既定）: 曜日どおり
    * - "closed": 祝日休み
    * - "sunday" / "saturday": 日曜・土曜と同じ時間
-   * - 営業時間: 祝日だけの時間
+   *   （その曜日が closedDays の毎週の定休日なら、祝日も休み）
+   * - 営業時間: 祝日だけの時間（"10:00-15:00" / ["10:00-12:00", "13:00-15:00"] / { hours: … }）
    */
-  onHoliday?: 'weekly' | 'closed' | 'sunday' | 'saturday' | HoursInput | { hours: HoursInput };
+  onHoliday?: 'weekly' | 'closed' | 'sunday' | 'saturday' | PeriodInput | PeriodInput[] | { hours: PeriodInput | PeriodInput[] };
   /**
    * 定休日が祝日に当たったとき
    * - "closed"（既定）: 休み
    * - "open": 営業
-   * - "next-day": 営業して、祝日明けの最初の日を休みにする
+   * - "next-day": 営業して、祝日明けの最初の日を休みにする（その日がもともと休みなら振替はなし）
+   * onHoliday: "closed" とは同時に指定できません。
+   * 振替の対象は closedDays に書いた定休日だけです（weekly に書かなかった曜日は対象外）。
    */
   closedDayOnHoliday?: 'closed' | 'open' | 'next-day';
   /** 臨時休業・臨時営業。後に書いたものが優先 */
@@ -55,11 +58,19 @@ export interface Period {
   end: number;
 }
 
+declare const businessBrand: unique symbol;
+
+/** defineBusiness() の戻り値。中身は変更できません */
 export interface Business {
+  readonly [businessBrand]: true;
   readonly name: string;
   readonly timeZone: string;
-  readonly weekly: Readonly<Record<WeekdayKey, Period[]>>;
-  readonly [key: string]: unknown;
+  readonly weekly: Readonly<Record<WeekdayKey, readonly Period[]>>;
+  readonly closedDays: readonly { weekday: number; nth: number | 'last' | null; raw: ClosedDayRule }[];
+  readonly onHoliday: 'weekly' | 'closed' | 'sunday' | 'saturday' | 'custom';
+  readonly holidayPeriods: readonly Period[] | null;
+  readonly closedDayOnHoliday: 'closed' | 'open' | 'next-day';
+  readonly special: readonly { from: string; to: string; closed: boolean; periods: readonly Period[]; note: string | null }[];
 }
 
 export type ScheduleReason =
@@ -113,6 +124,12 @@ export interface JsonLdOptions {
   /** 何日先まで出すか。既定: 60 */
   days?: number;
   at?: Date;
+  /**
+   * 祝日・臨時休業など特別な日をどこに出すか。
+   * - "openingHoursSpecification"（既定）: validFrom / validThrough 付きで毎週の営業時間と同じ配列に入れる（Google のガイドラインの書き方）
+   * - "specialOpeningHoursSpecification": schema.org の専用プロパティに出す
+   */
+  specialHoursProperty?: 'openingHoursSpecification' | 'specialOpeningHoursSpecification';
   /** そのまま追加する項目 */
   extra?: Record<string, unknown>;
   /** toJsonLdScript のみ: 整形して出力 */
@@ -123,10 +140,16 @@ export function defineBusiness(config: BusinessConfig): Business;
 export function getDaySchedule(biz: Business, date: string): DaySchedule;
 export function getMonthSchedule(biz: Business, year: number, month: number): DaySchedule[];
 export function getSchedules(biz: Business, from: string, days: number): DaySchedule[];
-export function getStatus(biz: Business, at?: Date | number | string, options?: { searchDays?: number }): Status;
+/**
+ * 日時は Date かエポックミリ秒。
+ * 文字列は実行環境によって解釈が変わるため受け付けません（new Date('2026-12-01T10:30:00+09:00') のように渡してください）。
+ */
+export type DateTimeInput = Date | number;
+
+export function getStatus(biz: Business, at?: DateTimeInput, options?: { searchDays?: number }): Status;
 
 export function describeStatus(
-  biz: Business, at?: Date | number | string, options?: { timeStyle?: TimeStyle },
+  biz: Business, at?: DateTimeInput, options?: { timeStyle?: TimeStyle },
 ): { label: string; nextLabel: string | null; status: Status };
 export function formatPeriods(
   periods: Period[], options?: { separator?: string; timeStyle?: TimeStyle; dash?: string },
@@ -134,12 +157,19 @@ export function formatPeriods(
 export function formatClosedDays(biz: Business): string;
 export function weeklyTable(
   biz: Business, options?: { startOn?: WeekdayKey; closedLabel?: string; timeStyle?: TimeStyle },
-): { weekday: WeekdayKey; label: string; open: boolean; text: string }[];
+): {
+  weekday: WeekdayKey; label: string; open: boolean; text: string;
+  /** 第n曜日の定休日があるときの注記。例: "第3火曜日は定休日" */
+  note: string | null;
+}[];
 
 export function toJsonLd(biz: Business, options?: JsonLdOptions): Record<string, unknown>;
 export function toJsonLdScript(biz: Business, options?: JsonLdOptions): string;
 
+/** 祝日を計算できる年。範囲外の年は getHolidays / getHolidayName が RangeError、営業判定は「祝日なし」として扱う */
 export const SUPPORTED_YEARS: { readonly min: number; readonly max: number };
+/** 内閣府が発表済みの最後の年。これより後の祝日は計算による予測値 */
+export const CONFIRMED_THROUGH: number;
 export function getHolidays(year: number): { date: string; name: string }[];
 export function getHolidayName(date: string): string | null;
 export function isHoliday(date: string): boolean;

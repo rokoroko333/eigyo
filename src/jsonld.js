@@ -1,5 +1,5 @@
 // schema.org LocalBusiness の構造化データ（JSON-LD）を生成する
-import { WEEKDAY_KEYS, WEEKDAY_EN, zonedParts } from './date.js';
+import { WEEKDAY_KEYS, WEEKDAY_EN, zonedParts, addDays } from './date.js';
 import { formatMinutes } from './time.js';
 import { getSchedules } from './business.js';
 
@@ -48,10 +48,13 @@ function cleanAddress(a) {
 
 function prune(obj) {
   for (const k of Object.keys(obj)) {
-    if (obj[k] === undefined || obj[k] === null || (Array.isArray(obj[k]) && !obj[k].length)) delete obj[k];
+    const v = obj[k];
+    if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) delete obj[k];
   }
   return obj;
 }
+
+const SPECIAL_PROPS = ['openingHoursSpecification', 'specialOpeningHoursSpecification'];
 
 /**
  * @param {import('../index').Business} biz
@@ -60,30 +63,47 @@ function prune(obj) {
 export function toJsonLd(biz, options = {}) {
   const {
     type = 'LocalBusiness', from, days = 60, at, extra = {},
+    specialHoursProperty = 'openingHoursSpecification',
   } = options;
+  if (!SPECIAL_PROPS.includes(specialHoursProperty)) {
+    throw new TypeError(`specialHoursProperty は ${SPECIAL_PROPS.join(' / ')} のいずれかです`);
+  }
   const start = from ?? zonedParts(at ?? new Date(), biz.timeZone).date;
 
-  // 祝日・定休日の第n週・臨時営業など、毎週の営業時間と違う日を special に出す
-  const special = [];
+  // 祝日・第n曜日の定休日・臨時営業など、毎週の営業時間と違う日。
+  // 同じ時間の日が続くときは1つの期間にまとめる（例: 年末年始 12/29〜1/3）
+  const runs = [];
   for (const day of getSchedules(biz, start, days)) {
     const idx = WEEKDAY_KEYS.indexOf(day.weekday);
     const everyWeekClosed = biz.closedDays.some((r) => r.weekday === idx && r.nth === null);
     const usual = everyWeekClosed ? [] : biz.weekly[day.weekday];
     if (key(usual) === key(day.periods)) continue;
-    const range = { validFrom: day.date, validThrough: day.date };
-    if (!day.periods.length) {
-      special.push({ '@type': 'OpeningHoursSpecification', opens: '00:00', closes: '00:00', ...range });
+    const last = runs[runs.length - 1];
+    if (last && last.key === key(day.periods) && addDays(last.to, 1) === day.date) {
+      last.to = day.date;
     } else {
-      for (const p of day.periods) {
-        special.push({ '@type': 'OpeningHoursSpecification', ...spec(p), ...range });
-      }
+      runs.push({ key: key(day.periods), periods: day.periods, from: day.date, to: day.date });
     }
   }
+  const special = runs.flatMap((r) => {
+    const range = { validFrom: r.from, validThrough: r.to };
+    if (!r.periods.length) return [{ '@type': 'OpeningHoursSpecification', opens: '00:00', closes: '00:00', ...range }];
+    return r.periods.map((p) => ({ '@type': 'OpeningHoursSpecification', ...spec(p), ...range }));
+  });
+
+  const name = options.name ?? biz.name;
+  if (!name || !options.address) {
+    console.warn('[eigyo] Google の LocalBusiness では name と address が必須です（toJsonLd の options で指定してください）');
+  }
+
+  // Google のガイドラインでは、特別営業日も openingHoursSpecification に validFrom / validThrough 付きで入れる
+  const weekly = weeklySpecs(biz);
+  const asOpening = specialHoursProperty === 'openingHoursSpecification';
 
   return prune({
     '@context': 'https://schema.org',
     '@type': type,
-    name: options.name ?? biz.name,
+    name,
     url: options.url,
     telephone: options.telephone,
     image: options.image,
@@ -92,8 +112,8 @@ export function toJsonLd(biz, options = {}) {
     geo: options.geo
       ? { '@type': 'GeoCoordinates', latitude: options.geo.latitude, longitude: options.geo.longitude }
       : undefined,
-    openingHoursSpecification: weeklySpecs(biz),
-    specialOpeningHoursSpecification: special,
+    openingHoursSpecification: asOpening ? [...weekly, ...special] : weekly,
+    specialOpeningHoursSpecification: asOpening ? undefined : special,
     ...extra,
   });
 }
