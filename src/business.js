@@ -54,13 +54,22 @@ function parseSeasonDate(value, label) {
   return { annual: false, value: String(value) };
 }
 
-function parseWeekly(input, where) {
+function mergeSeasonWeekly(base, input, i, lo) {
+  const parsed = parseWeekly(input, `seasons[${i}].weekly`, false);
+  const merged = Object.fromEntries(WEEKDAY_KEYS.map((k) => [
+    k, Object.hasOwn(input, k) ? Object.freeze(lo(parsed[k])) : base[k],
+  ]));
+  assertNoOvernightOverlap(merged);
+  return merged;
+}
+
+function parseWeekly(input, where, checkOverlap = true) {
   const weekly = {};
   for (const key of WEEKDAY_KEYS) weekly[key] = parsePeriods(input?.[key]);
   for (const key of Object.keys(input ?? {})) {
     if (!WEEKDAY_KEYS.includes(key)) throw new TypeError(`${where} のキーが正しくありません: ${key}`);
   }
-  assertNoOvernightOverlap(weekly);
+  if (checkOverlap) assertNoOvernightOverlap(weekly);
   return weekly;
 }
 
@@ -141,7 +150,8 @@ export function defineBusiness(config = {}) {
       to: to.value,
       name: entry.name ?? null,
       nameEn: entry.nameEn ?? null,
-      weekly: entry.weekly ? Object.freeze(loWeekly(parseWeekly(entry.weekly, `seasons[${i}].weekly`))) : null,
+      // 書いた曜日だけ置き換える（書かなかった曜日は通常の営業時間）。季節中に休む曜日は null か closedDays で
+      weekly: entry.weekly ? Object.freeze(mergeSeasonWeekly(weekly, entry.weekly, i, lo)) : null,
       closedDays: entry.closedDays ? Object.freeze(entry.closedDays.map(parseClosedRule)) : null,
     });
   }));
@@ -193,6 +203,8 @@ function assertBusiness(biz) {
 function inSeason(season, date) {
   if (!season.annual) return season.from <= date && date <= season.to;
   const md = date.slice(5);
+  // "〜02-28" と書いたら、うるう年の 2/29 も含める（2月末まで、の意味）
+  if (md === '02-29' && season.to === '02-28' && inSeason(season, `${date.slice(0, 5)}02-28`)) return true;
   return season.from <= season.to
     ? season.from <= md && md <= season.to
     : md >= season.from || md <= season.to; // 年をまたぐ（例: 11-01〜02-28）

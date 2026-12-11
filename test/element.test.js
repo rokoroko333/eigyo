@@ -14,6 +14,7 @@ class FakeNode {
   }
   setAttribute(k, v) { this.attrs.set(k, String(v)); }
   getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+  hasAttribute(k) { return this.attrs.has(k); }
   appendChild(c) { c.parent = this; this.children.push(c); return c; }
   append(...cs) { cs.forEach((c) => this.appendChild(c)); }
   replaceChildren(...cs) { this.children = []; this.append(...cs); }
@@ -36,20 +37,34 @@ const registry = new Map();
 globalThis.HTMLElement = class extends FakeNode { constructor() { super('eigyo-hours'); this.isConnected = false; } };
 globalThis.customElements = { get: (n) => registry.get(n), define: (n, c) => registry.set(n, c) };
 globalThis.document = { createElement: (t) => new FakeNode(t), head: new FakeNode('head') };
+// 子要素が後から入るのを知らせる、最小限の MutationObserver
+const observers = new Set();
+globalThis.MutationObserver = class {
+  constructor(cb) { this.cb = cb; }
+  observe() { observers.add(this); }
+  disconnect() { observers.delete(this); }
+};
+const notifyMutations = () => [...observers].forEach((o) => o.cb([]));
 
 const { businessFromSource, viewModel, EigyoHoursElement } = await import('../src/element.js');
 const jst = (s) => new Date(`${s}+09:00`);
 
+function jsonScript(json) {
+  const s = new FakeNode('script');
+  s.type = 'application/json';
+  s.textContent = json;
+  return s;
+}
+
+/** ブラウザがアップグレードするときと同じ順（属性ごとに attributeChangedCallback → connectedCallback）で置く */
 function mount({ attrs = {}, json } = {}) {
   const el = new (registry.get('eigyo-hours'))();
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  if (json) {
-    const s = new FakeNode('script');
-    s.type = 'application/json';
-    s.textContent = json;
-    el.appendChild(s);
-  }
+  if (json) el.appendChild(jsonScript(json));
   el.isConnected = true;
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, v);
+    if (EigyoHoursElement.observedAttributes.includes(k)) el.attributeChangedCallback(k, null, v);
+  }
   el.connectedCallback();
   return el;
 }
@@ -126,5 +141,50 @@ test('設定が読めないときは、エラーの文言を出す', (t) => {
   t.mock.method(console, 'error', () => {});
   const el = mount({ json: '{ weekly: ' });
   assert.equal(el.children[0].className, 'eigyo-error');
+  el.disconnectedCallback();
+});
+
+test('JSON と show / locale を一緒に書いても、アップグレード時に設定が消えない', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: jst('2026-12-01T12:00:00').getTime() });
+  const el = mount({
+    attrs: { show: 'status next', locale: 'en' },
+    json: '{ "weekly": { "tue": "10:00-18:00" } }',
+  });
+  assert.equal(el.find('eigyo-status').textContent, 'Open until 18:00');
+  // あとから属性を変えると描き直す
+  el.setAttribute('locale', 'ja');
+  el.attributeChangedCallback('locale', 'en', 'ja');
+  assert.equal(el.find('eigyo-status').textContent, '営業中（18:00まで）');
+  el.disconnectedCallback();
+});
+
+test('中の <script> が後から入っても読み込む', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: jst('2026-12-01T12:00:00').getTime() });
+  const el = mount();
+  assert.equal(el.children.length, 0); // まだ何も描かない
+  el.appendChild(jsonScript('{ "weekly": { "tue": "10:00-18:00" } }'));
+  notifyMutations();
+  assert.equal(el.find('eigyo-status').textContent, '営業中（18:00まで）');
+  assert.equal(observers.size, 0);
+  el.disconnectedCallback();
+});
+
+test('付け外ししても構造化データは1つだけ', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: jst('2026-12-01T12:00:00').getTime() });
+  const before = document.head.children.length;
+  const el = mount({ json: '{ "weekly": { "tue": "10:00-18:00" }, "jsonld": { "name": "x", "address": "y", "days": 1 } }' });
+  el.disconnectedCallback();
+  el.connectedCallback();
+  assert.equal(document.head.children.length, before + 1);
+  assert.equal(el.find('eigyo-status').textContent, '営業中（18:00まで）');
+  el.disconnectedCallback();
+  assert.equal(document.head.children.length, before);
+});
+
+test('text 属性の注意は1回だけ出す', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: jst('2026-12-01T12:00:00').getTime() });
+  const warn = t.mock.method(console, 'warn', () => {});
+  const el = mount({ attrs: { text: '10:00〜18:00 駐車場あり' } });
+  assert.equal(warn.mock.callCount(), 1);
   el.disconnectedCallback();
 });

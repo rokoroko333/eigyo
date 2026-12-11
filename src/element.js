@@ -80,32 +80,66 @@ export class EigyoHoursElement extends Base {
   static get observedAttributes() { return ['text', 'locale', 'show']; }
 
   connectedCallback() {
+    this.initialized = true;
+    if (this.configJson == null && !this.hasAttribute('text')) {
+      const script = this.querySelector('script[type="application/json"]');
+      if (!script) {
+        // 中の <script> がまだ読み込まれていない（async の読み込み・フレームワークが後から子要素を入れる）
+        this.waitForConfig();
+        return;
+      }
+    }
+    this.start();
+  }
+
+  /** 設定の <script> が入るのを待つ */
+  waitForConfig() {
+    if (this.observer || typeof MutationObserver === 'undefined') {
+      if (!this.observer) this.start(); // 待てない環境ではそのまま（設定なし）で描く
+      return;
+    }
+    this.observer = new MutationObserver(() => {
+      if (!this.querySelector('script[type="application/json"]')) return;
+      this.observer.disconnect();
+      this.observer = undefined;
+      if (this.isConnected) this.start();
+    });
+    this.observer.observe(this, { childList: true, subtree: true, characterData: true });
+  }
+
+  start() {
+    const script = this.querySelector('script[type="application/json"]');
+    this.configJson ??= script?.textContent ?? null;
     this.load();
     this.render();
     // 1分ごとに表示を更新（分の変わり目に合わせる）
+    clearTimeout(this.timer);
+    const delay = () => 60_000 - (Date.now() % 60_000) + 50;
     const tick = () => {
       this.render();
-      this.timer = setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
+      this.timer = setTimeout(tick, delay());
     };
-    this.timer = setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
+    this.timer = setTimeout(tick, delay());
   }
 
   disconnectedCallback() {
+    this.initialized = false;
     clearTimeout(this.timer);
     this.timer = undefined;
+    this.observer?.disconnect();
+    this.observer = undefined;
     this.jsonLdNode?.remove();
     this.jsonLdNode = undefined;
   }
 
-  attributeChangedCallback(name) {
-    if (!this.isConnected) return;
+  attributeChangedCallback(name, oldValue, newValue) {
+    // 要素がページに入る前（アップグレード時）の呼び出しは無視する。connectedCallback で読み込む
+    if (!this.initialized || !this.isConnected || oldValue === newValue || this.business === undefined) return;
     if (name === 'text') this.load();
     this.render();
   }
 
   load() {
-    const script = this.querySelector('script[type="application/json"]');
-    this.configJson ??= script?.textContent ?? null;
     try {
       const { business, jsonld, warnings } = businessFromSource({ text: this.getAttribute('text'), json: this.configJson });
       this.business = business;

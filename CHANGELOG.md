@@ -5,7 +5,7 @@
 ### 追加
 
 - **ラストオーダー**: 営業時間の後ろに `LO21:30`（`'17:00-22:00 LO21:30'`）、または `lastOrder: 30`（閉店の30分前）。`describeStatus` は「営業中（22:00まで・L.O. 21:30）」「ラストオーダー終了」、表は「17:00〜22:00（L.O. 21:30）」。`getStatus().current.lastOrderPassed`
-- **季節ごとの営業時間** `seasons`: `MM-DD`（毎年、年をまたいでも可）か `YYYY-MM-DD`（その年だけ）で、`weekly` / `closedDays` を置き換え。`DaySchedule.season`、`weeklyTable` / `formatClosedDays` の `date` オプション
+- **季節ごとの営業時間** `seasons`: `MM-DD`（毎年、年をまたいでも可）か `YYYY-MM-DD`（その年だけ）で期間を指定。`weekly` は書いた曜日だけ置き換え（休む曜日は `null`）、`closedDays` は全体を置き換え。`to: '02-28'` はうるう年の 2/29 も含む。`DaySchedule.season`、`weeklyTable` / `formatClosedDays` の `date` オプション
 - **毎月◯日の定休日**: `closedDays` に `'day-15'`（毎月15日）、`'day-last'`（毎月末日）
 - **英語表示** `locale: 'en'`: `describeStatus` / `weeklyTable` / `formatClosedDays` / `formatPeriods`、祝日の英語名（`getHolidays(year, { locale: 'en' })`、`HOLIDAY_NAMES_EN`）、`special` の `noteEn`
 - **営業時間の文章の読み取り** `parseHoursText(text)` → `{ config, warnings, unparsed }`

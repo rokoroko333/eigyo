@@ -2,13 +2,13 @@
 // eigyo コマンド。設定ファイル（JSON か、設定を export default する .js/.mjs）から
 // 構造化データ・営業状況・営業カレンダーを出力します。
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
   defineBusiness, describeStatus, weeklyTable, formatClosedDays, toJsonLd, toJsonLdScript, calendarWeeks,
-  getHolidays, parseHoursText,
+  getHolidays, parseHoursText, HOLIDAY_NAMES_EN,
 } from '../src/index.js';
 
 const HELP = `使い方: eigyo <コマンド> [引数] [オプション]
@@ -47,7 +47,7 @@ async function loadConfig(file) {
     raw = mod.default ?? mod.config;
   } else {
     try {
-      raw = JSON.parse(readFileSync(path, 'utf8'));
+      raw = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')); // Windows のメモ帳などの BOM を外す
     } catch (e) {
       throw new UsageError(`設定ファイルが読めません（${file}）: ${e.message}`);
     }
@@ -90,7 +90,9 @@ function printCalendar(business, ym, locale, out) {
   out(en ? 'x = closed, * = special hours' : 'x = 休業、* = いつもと違う営業時間');
   out('');
   for (const d of marks) {
-    const what = [d.holidayName, d.open ? null : (en ? 'closed' : '休業'), d.note].filter(Boolean).join(' / ');
+    const what = en
+      ? [d.holidayName && (HOLIDAY_NAMES_EN[d.holidayName] ?? d.holidayName), d.open ? null : 'closed', d.noteEn].filter(Boolean).join(' / ')
+      : [d.holidayName, d.open ? null : '休業', d.note].filter(Boolean).join(' / ');
     out(`  ${d.date}  ${what}`);
   }
 }
@@ -163,7 +165,16 @@ export async function main(argv, { out = console.log, err = console.error } = {}
   }
 }
 
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+// npx や npm の bin はシンボリックリンク経由で実行されるので、実体のパスで比べる
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+const isMain = isMainModule();
 if (isMain) {
   main(process.argv.slice(2)).then(
     (code) => { process.exitCode = code; },

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,4 +88,26 @@ test('間違った使い方は終了コード1と説明', () => {
   assert.match(run('nope').stderr, /知らないコマンド/);
   assert.match(run('status').stderr, /設定ファイルを指定/);
   assert.match(run('status', join(dir, 'missing.json')).stderr, /設定ファイルが読めません/);
+});
+
+test('npm の bin と同じくシンボリックリンク経由でも動く', () => {
+  const link = join(dir, 'eigyo-link');
+  symlinkSync(BIN, link);
+  const r = spawnSync(process.execPath, [link, 'holidays', '2027'], { encoding: 'utf8' });
+  assert.match(r.stdout, /^2027-01-01 {2}元日/);
+});
+
+test('BOM 付きの JSON も読める', () => {
+  const bom = join(dir, 'bom.json');
+  writeFileSync(bom, `\uFEFF${JSON.stringify({ weekly: { mon: '9:00-12:00' } })}`);
+  assert.equal(run('check', bom).status, 0);
+});
+
+test('calendar --locale en は英語の祝日名と noteEn', () => {
+  const en = join(dir, 'en.json');
+  writeFileSync(en, JSON.stringify({ weekly: { tue: '9:00-17:00' }, special: [{ date: '2026-11-10', note: '棚卸し', noteEn: 'stocktaking' }] }));
+  const out = run('calendar', en, '2026-11', '--locale', 'en').stdout;
+  assert.match(out, /2026-11-03 {2}Culture Day$/m);
+  assert.match(out, /2026-11-10 {2}closed \/ stocktaking/);
+  assert.equal(/[\u3040-\u30ff\u4e00-\u9fff]/.test(out), false);
 });

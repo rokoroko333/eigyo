@@ -2,18 +2,19 @@
 
 const RANGE_RE = /^\s*(\d{1,2}):(\d{2})\s*[-~〜～–—]\s*(翌)?\s*(\d{1,2}):(\d{2})\s*$/;
 // ラストオーダー: "17:00-22:00 LO21:30" / "17:00-22:00 L.O. 21:30" / "18:00-26:00 LO翌1:30"
-const LO_RE = /^(.*?)\s+(?:LO|L\.O\.)\s*(翌)?\s*(\d{1,2}):(\d{2})\s*$/i;
+// 末尾に固定した短いパターンなので、長い文字列でも遅くならない
+const LO_RE = /L\.?O\.?\s*(翌)?\s*(\d{1,2}):(\d{2})\s*$/i;
 
 export function parsePeriod(input) {
   if (input && typeof input === 'object') {
     const base = parsePeriod(`${input.start}-${input.end}`);
     return input.lastOrder == null ? base : withLastOrder(base, input.lastOrder, input);
   }
-  const str = String(input);
+  const str = String(input).normalize('NFKC'); // 全角の数字・コロン・ＬＯ を半角に
   const lo = LO_RE.exec(str);
   if (lo) {
-    const base = parsePeriod(lo[1]);
-    return withLastOrder(base, `${lo[2] ?? ''}${lo[3]}:${lo[4]}`, input);
+    const base = parsePeriod(str.slice(0, lo.index));
+    return withLastOrder(base, `${lo[1] ?? ''}${lo[2]}:${lo[3]}`, input);
   }
   const m = RANGE_RE.exec(str);
   if (!m) {

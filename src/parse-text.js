@@ -126,7 +126,9 @@ const MATCHERS = [
   { type: 'weekdays', re: /週末/y, build: () => ({ days: ['sat', 'sun'] }) },
   { type: 'alldays', re: /毎日|全日|連日|年中/y },
   { type: 'holiday', re: /祝祭日|祝休日|祝日|祭日|祝/y, short: (m) => m[0] === '祝' },
-  { type: 'nth', re: /第([1-5一二三四五])(?!部)/y, build: (m) => ({ nth: KANJI_NUM[m[1]] ?? +m[1] }) },
+  { type: 'nth', re: /第([1-5一二三四五])(?![\d部])/y, build: (m) => ({ nth: KANJI_NUM[m[1]] ?? +m[1] }) },
+  // 第6火曜 のようなありえない回数。曜日ごと読み飛ばす（毎週と誤解しないため）
+  { type: 'nth', re: /第(\d+)(?!部)/y, build: () => ({ nth: 'bad' }) },
   { type: 'nth', re: /最終|最後の/y, build: () => ({ nth: 'last' }) },
   { type: 'mday', re: /(\d{1,2})日(?!間)/y, build: (m) => ({ mday: +m[1] }) },
   { type: 'mday', re: /毎月末日|毎月末|月末日|月末|末日|月の最終日|最終日/y, build: () => ({ mday: 'last' }) },
@@ -417,6 +419,7 @@ class Reader {
     const idx = [];
     let pendingNth = [];
     let pendingIdx = [];
+    let pendingBad = [];
     let lastKind = null;
     let j = i;
     const addRule = (r) => { if (!g.rules.includes(r)) g.rules.push(r); };
@@ -429,12 +432,17 @@ class Reader {
         g.biweekly = true; idx.push(j); j++; continue;
       }
       if (t.type === 'day') {
-        idx.push(j, ...pendingIdx);
+        const bad = pendingBad;
+        idx.push(...(pendingNth.length && pendingNth.every((n) => n === 'bad') ? [] : [j]), ...pendingIdx.filter((x) => !bad.includes(x)));
         j++;
         if (pendingNth.length) {
-          for (const n of pendingNth) addRule(`${ORDINAL[n]}-${t.day}`);
+          if (bad.length) {
+            this.warn(`"${bad.map((x) => this.orig(x)).join('・')}": 第1〜第5・最終以外の回数は設定できません`);
+          }
+          for (const n of pendingNth) if (n !== 'bad') addRule(`${ORDINAL[n]}-${t.day}`);
           pendingNth = [];
           pendingIdx = [];
+          pendingBad = [];
           lastKind = 'nthDay';
           continue;
         }
@@ -461,8 +469,9 @@ class Reader {
       if (t.type === 'holidayEve') {
         g.eve = j; idx.push(j); j++; lastKind = 'holiday'; continue;
       }
-      if (t.type === 'nth' || (t.type === 'number' && lastKind === 'nth' && t.num >= 1 && t.num <= 5)) {
-        pendingNth.push(t.nth ?? t.num); pendingIdx.push(j); j++; lastKind = 'nth'; continue;
+      if (t.type === 'nth' || (t.type === 'number' && lastKind === 'nth')) {
+        const n = t.nth ?? (t.num >= 1 && t.num <= 5 ? t.num : 'bad');
+        pendingNth.push(n); pendingIdx.push(j); if (n === 'bad') pendingBad.push(j); j++; lastKind = 'nth'; continue;
       }
       if (t.type === 'mday') {
         if (t.mday === 'last' || (t.mday >= 1 && t.mday <= 31)) {

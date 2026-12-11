@@ -275,3 +275,43 @@ test('営業時間の文章 → 設定 → 営業中表示・JSON-LD', () => {
   const ld = toJsonLd(shop, { from: '2026-12-01', days: 31, address: '埼玉県入間市' });
   assert.ok(ld.openingHoursSpecification.some((s) => s.validFrom === '2026-12-31' && s.opens === '00:00'));
 });
+
+// ---- 見直しで見つかったケース ----------------------------------------------
+
+test('季節の weekly は書いた曜日だけ置き換わる（休みにするときは null）', () => {
+  const b = defineBusiness({
+    weekly: { mon: '10:00-18:00', tue: '10:00-18:00', wed: '10:00-18:00' },
+    seasons: [{ from: '2027-08-09', to: '2027-08-15', weekly: { tue: '11:00-13:00', wed: null } }],
+  });
+  assert.deepEqual(getDaySchedule(b, '2027-08-09').periods, [{ start: 600, end: 1080 }]); // 月は通常
+  assert.deepEqual(getDaySchedule(b, '2027-08-10').periods, [{ start: 660, end: 780 }]);
+  assert.equal(getDaySchedule(b, '2027-08-11').reason, 'weeklyClosed');
+});
+
+test('季節を "〜02-28" と書くと、うるう年の 2/29 も含む', () => {
+  const b = defineBusiness({
+    weekly: { tue: '10:00-18:00' },
+    seasons: [{ from: '11-01', to: '02-28', weekly: { tue: '10:00-16:00' } }, { from: '03-10', to: '03-20', weekly: { tue: null } }],
+  });
+  assert.deepEqual(getDaySchedule(b, '2028-02-29').periods, [{ start: 600, end: 960 }]);
+  assert.equal(getDaySchedule(b, '2028-02-29').season.index, 0);
+  assert.equal(getDaySchedule(b, '2028-03-01').season, null);
+});
+
+test('LO はいろいろな書き方を受け付ける（全角・空白なし・L.O）', () => {
+  const lo = { start: 1020, end: 1320, lastOrder: 1290 };
+  assert.deepEqual(parsePeriod('17:00-22:00LO21:30'), lo);
+  assert.deepEqual(parsePeriod('１７：００〜２２：００ ＬＯ２１：３０'), lo);
+  assert.deepEqual(parsePeriod('17:00-22:00 L.O 21:30'), lo);
+  assert.deepEqual(parsePeriod('17:00-22:00 lo 21:30'), lo);
+  const t0 = performance.now();
+  assert.throws(() => parsePeriod(`${' '.repeat(50_000)}x`));
+  assert.ok(performance.now() - t0 < 100);
+});
+
+test('文章の「第6火曜」は毎週火曜と取り違えない', () => {
+  const r = parseHoursText('10:00〜18:00 第6火曜定休');
+  assert.equal(r.config.closedDays, undefined);
+  assert.deepEqual(r.unparsed, ['第6火曜']);
+  assert.deepEqual(parseHoursText('10:00〜18:00 第2・6水曜休み').config.closedDays, ['2nd-wed']);
+});
