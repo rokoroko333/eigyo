@@ -1,0 +1,73 @@
+<!-- ▼ ここから WordPress の「カスタムHTML」ブロックに貼り付け ▼ -->
+<div class="eigyo-box">
+  <p class="eigyo-status" id="eigyo-status" aria-live="polite">営業時間は下の表をご覧ください</p>
+  <p class="eigyo-next" id="eigyo-next"></p>
+  <table class="eigyo-hours">
+    <caption>営業時間</caption>
+    <tbody id="eigyo-hours"></tbody>
+  </table>
+  <p id="eigyo-closed"></p>
+</div>
+
+<style>
+  .eigyo-status { font-weight: 700; font-size: 1.2em; }
+  .eigyo-status[data-open="true"] { color: #0a7d3b; }
+  .eigyo-status[data-open="false"] { color: #b3261e; }
+  .eigyo-next { opacity: 0.75; }
+  .eigyo-hours { border-collapse: collapse; }
+  .eigyo-hours caption { text-align: left; font-weight: 700; }
+  .eigyo-hours th, .eigyo-hours td { padding: 0.25em 1em 0.25em 0; text-align: left; border: none; }
+</style>
+
+<script type="module">
+  // バージョンは固定しておく（勝手に新しい版に変わらないように）
+  import {
+    defineBusiness, describeStatus, weeklyTable, formatClosedDays,
+  } from 'https://cdn.jsdelivr.net/npm/eigyo@0.2.0/+esm';
+
+  // ▼ お店の営業時間（ここを書き換えてください）
+  const shop = defineBusiness({
+    name: 'サンプルカフェ',
+    weekly: {
+      mon: '10:00-18:00',
+      tue: '10:00-18:00',
+      wed: '10:00-18:00', // 水曜は定休日。祝日に当たった日は営業するので時間も書く
+      thu: '10:00-18:00',
+      fri: '10:00-20:00',
+      sat: '9:00-18:00',
+      sun: '9:00-17:00',
+    },
+    closedDays: ['wed'],             // 水曜定休
+    closedDayOnHoliday: 'next-day',  // 祝日の場合は営業して翌日休み
+    special: [
+      { from: '2026-12-29', to: '2027-01-03', note: '年末年始休業' },
+    ],
+  });
+  // ▲ ここまで
+
+  // 営業時間の表
+  const tbody = document.getElementById('eigyo-hours');
+  for (const r of weeklyTable(shop)) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = r.label;
+    const td = document.createElement('td');
+    td.textContent = r.note ? `${r.text}（${r.note}）` : r.text;
+    tr.append(th, td);
+    tbody.append(tr);
+  }
+  document.getElementById('eigyo-closed').textContent = `定休日：${formatClosedDays(shop)}`;
+
+  // 「営業中」表示（1分ごとに更新）
+  function render() {
+    const { label, nextLabel, status } = describeStatus(shop);
+    const el = document.getElementById('eigyo-status');
+    el.textContent = label;
+    el.dataset.open = String(status.open);
+    document.getElementById('eigyo-next').textContent = nextLabel ?? '';
+  }
+  render();
+  setInterval(render, 60_000);
+</script>
+<!-- ▲ ここまで ▲ -->

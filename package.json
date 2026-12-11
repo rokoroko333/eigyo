@@ -1,10 +1,10 @@
 {
   "name": "eigyo",
-  "version": "0.1.0",
-  "description": "日本のお店・会社サイト向けの営業時間ライブラリ。祝日・定休日・振替定休・深夜営業に対応し、「営業中」表示と構造化データ（JSON-LD）を生成します。",
+  "version": "0.2.0",
+  "description": "日本のお店・会社サイト向けの営業時間ライブラリ。祝日・定休日・振替定休・深夜営業・ラストオーダー・季節営業に対応し、「営業中」表示と構造化データ（JSON-LD）を生成します。営業時間の文章の読み取り、貼るだけの表示部品、コマンドつき。",
   "keywords": [
     "japan", "business-hours", "opening-hours", "holidays", "japanese-holidays",
-    "json-ld", "schema.org", "local-business", "seo", "営業時間", "祝日", "定休日"
+    "json-ld", "schema.org", "local-business", "seo", "web-component", "cli", "営業時間", "祝日", "定休日", "ラストオーダー"
   ],
   "license": "MIT",
   "author": "moomin-bouya",
@@ -15,10 +15,18 @@
     ".": {
       "types": "./index.d.ts",
       "default": "./src/index.js"
-    }
+    },
+    "./element": {
+      "types": "./element.d.ts",
+      "default": "./src/element.js"
+    },
+    "./package.json": "./package.json"
   },
-  "files": ["src", "index.d.ts", "README.md", "README.en.md", "LICENSE"],
-  "sideEffects": false,
+  "bin": {
+    "eigyo": "./bin/eigyo.js"
+  },
+  "files": ["src", "bin", "index.d.ts", "element.d.ts", "README.md", "README.en.md", "LICENSE", "CHANGELOG.md"],
+  "sideEffects": ["./src/element.js"],
   "engines": {
     "node": ">=20"
   },

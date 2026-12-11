@@ -6,6 +6,7 @@ const jst = (s) => new Date(`${s}+09:00`);
 
 const izakaya = defineBusiness({
   weekly: {
+    mon: ['11:30-14:00', '17:00-26:00'], // 定休日だが祝日は営業（翌日休み）
     tue: ['11:30-14:00', '17:00-26:00'], wed: ['11:30-14:00', '17:00-26:00'],
     thu: ['11:30-14:00', '17:00-26:00'], fri: ['11:30-14:00', '17:00-26:00'],
     sat: '17:00-26:00', sun: '17:00-23:00',
@@ -40,7 +41,7 @@ test('26時表記も選べる', () => {
 test('定休日の説明文', () => {
   assert.equal(formatClosedDays(izakaya), '月曜日（祝日の場合は翌日）');
   const b = defineBusiness({ weekly: { mon: '9:00-17:00' }, closedDays: ['2nd-mon', 'last-mon'], onHoliday: 'closed' });
-  assert.equal(formatClosedDays(b), '火曜日、水曜日、木曜日、金曜日、土曜日、日曜日、第2月曜日、最終月曜日、祝日');
+  assert.equal(formatClosedDays(b), '火曜日、水曜日、木曜日、金曜日、土曜日、日曜日、第2・最終月曜日、祝日');
 });
 
 test('営業時間の表', () => {
