@@ -15,7 +15,7 @@ ES モジュールを読み込むので、ファイルを直接ダブルクリ�
 
 ## 自分のサイトに貼るとき
 
-- `import` の `'../../src/index.js'` を、npm なら `'eigyo'`、CDN なら `'https://cdn.jsdelivr.net/npm/eigyo@0.1.0/+esm'` に変えてください。
+- `import` の `'../../src/index.js'` を、npm なら `'eigyo'`、CDN なら `'https://cdn.jsdelivr.net/npm/eigyo@0.2.0/+esm'` に変えてください。
 - `defineBusiness({ … })` の中身を自分のお店に合わせて書き換えます。
 - 色は `:root` の CSS 変数で変えられます。
 
