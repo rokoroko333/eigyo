@@ -1,0 +1,66 @@
+---
+// 営業時間の表・定休日（ビルド時）と「営業中」表示（ブラウザ）
+import { weeklyTable, formatClosedDays } from 'eigyo';
+import { shop } from '../data/shop.js';
+
+const rows = weeklyTable(shop);
+const closedDays = formatClosedDays(shop);
+---
+<section class="eigyo">
+  <!-- ここはブラウザで書き換えます。JavaScript が動かないときはこの文言のまま -->
+  <p class="eigyo-status" data-eigyo-status aria-live="polite">営業時間は下の表をご覧ください</p>
+  <p class="eigyo-next" data-eigyo-next></p>
+
+  <table class="eigyo-hours">
+    <caption>営業時間</caption>
+    <tbody>
+      {rows.map((r) => (
+        <tr class:list={[{ closed: !r.open }]}>
+          <th scope="row">{r.label}</th>
+          <td>
+            {r.text}
+            {r.note && <small>（{r.note}）</small>}
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <p class="eigyo-closed">定休日：{closedDays}</p>
+</section>
+
+<script>
+  // 「営業中」はブラウザで判定します。ビルド時に判定すると、ビルドした時刻の状態で固まってしまうためです。
+  // この <script> は Astro がバンドルするので、npm の 'eigyo' や shop.js をそのまま import できます。
+  import { describeStatus } from 'eigyo';
+  import { shop } from '../data/shop.js';
+
+  function render() {
+    const { label, nextLabel, status } = describeStatus(shop);
+    document.querySelectorAll('[data-eigyo-status]').forEach((el) => {
+      el.textContent = label;
+      el.dataset.open = String(status.open);
+    });
+    document.querySelectorAll('[data-eigyo-next]').forEach((el) => {
+      el.textContent = nextLabel ?? '';
+    });
+  }
+
+  render();
+  setInterval(render, 60_000); // 1分ごとに更新
+</script>
+
+<style>
+  .eigyo-status { font-weight: 700; font-size: 1.2rem; }
+  .eigyo-status[data-open='true'] { color: #0a7d3b; }
+  .eigyo-status[data-open='false'] { color: #b3261e; }
+  .eigyo-next { color: #666; }
+  .eigyo-hours { border-collapse: collapse; }
+  .eigyo-hours caption { text-align: left; font-weight: 700; }
+  .eigyo-hours th, .eigyo-hours td { padding: 0.25rem 1rem 0.25rem 0; text-align: left; }
+  .eigyo-hours tr.closed td { color: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    .eigyo-status[data-open='true'] { color: #5fd38d; }
+    .eigyo-status[data-open='false'], .eigyo-hours tr.closed td { color: #ff8a80; }
+    .eigyo-next { color: #aaa; }
+  }
+</style>

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>サンプル食堂 営業カレンダー — eigyo</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fff; --fg: #222; --muted: #666; --line: #ddd;
+      --closed-bg: #fdecea; --closed-fg: #b3261e;
+      --special-bg: #fff4d6; --special-fg: #7a5200;
+      --sun: #c62828; --sat: #1565c0; --today: #0a7d3b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #161616; --fg: #eee; --muted: #aaa; --line: #3a3a3a;
+        --closed-bg: #3b1d1b; --closed-fg: #ff8a80;
+        --special-bg: #3a2f12; --special-fg: #ffd77a;
+        --sun: #ff8a80; --sat: #82b1ff; --today: #5fd38d;
+      }
+    }
+    body {
+      font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg); color: var(--fg);
+      max-width: 44rem; margin: 1.5rem auto; padding: 0 0.75rem; line-height: 1.5;
+    }
+    h1 { font-size: 1.25rem; }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .nav h2 { font-size: 1.15rem; margin: 0; }
+    .nav button {
+      font: inherit; padding: 0.4rem 0.8rem; min-height: 44px; border-radius: 0.5rem;
+      border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer;
+    }
+    .nav button:focus-visible { outline: 3px solid var(--today); outline-offset: 2px; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 0.75rem; }
+    th, td { border: 1px solid var(--line); vertical-align: top; }
+    thead th { padding: 0.3rem 0; font-size: 0.85rem; }
+    thead th:first-child { color: var(--sun); }
+    thead th:last-child { color: var(--sat); }
+    td { height: 4.5rem; padding: 0.2rem; font-size: 0.7rem; overflow-wrap: anywhere; }
+    td.empty { background: transparent; }
+    td.closed { background: var(--closed-bg); }
+    td.special { background: var(--special-bg); }
+    .num { display: block; font-size: 0.95rem; font-weight: 600; }
+    .sun .num, .holiday .num { color: var(--sun); }
+    .sat:not(.holiday) .num { color: var(--sat); }
+    .hol { display: block; color: var(--sun); }
+    .tag { display: block; font-weight: 700; color: var(--closed-fg); }
+    .special .tag { color: var(--special-fg); }
+    .hrs { display: block; color: var(--muted); }
+    td[aria-current="date"] { outline: 3px solid var(--today); outline-offset: -3px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0; list-style: none; font-size: 0.85rem; color: var(--muted); }
+    .legend span { display: inline-block; width: 0.9em; height: 0.9em; vertical-align: -0.1em; border: 1px solid var(--line); margin-right: 0.3em; }
+    .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    @media (min-width: 36rem) { td { height: 5.5rem; font-size: 0.8rem; } }
+  </style>
+</head>
+<body>
+  <!-- ローカルで見るときは、リポジトリのフォルダで `npx serve .` などを実行してから開いてください -->
+  <h1>サンプル食堂 営業カレンダー</h1>
+
+  <div class="nav">
+    <button type="button" id="prev">‹ 前の月</button>
+    <h2 id="title" aria-live="polite">読み込み中…</h2>
+    <button type="button" id="next">次の月 ›</button>
+  </div>
+
+  <table aria-labelledby="title">
+    <thead>
+      <tr>
+        <th scope="col" abbr="日曜日">日</th>
+        <th scope="col" abbr="月曜日">月</th>
+        <th scope="col" abbr="火曜日">火</th>
+        <th scope="col" abbr="水曜日">水</th>
+        <th scope="col" abbr="木曜日">木</th>
+        <th scope="col" abbr="金曜日">金</th>
+        <th scope="col" abbr="土曜日">土</th>
+      </tr>
+    </thead>
+    <tbody id="days"></tbody>
+  </table>
+
+  <ul class="legend">
+    <li><span style="background: var(--closed-bg)"></span>休業日</li>
+    <li><span style="background: var(--special-bg)"></span>営業時間が変わる日</li>
+    <li><span style="outline: 2px solid var(--today)"></span>今日</li>
+  </ul>
+  <p id="closed-list"></p>
+
+  <script type="module">
+    // npm で入れた場合は: import { ... } from 'eigyo';
+    import { defineBusiness, getMonthSchedule, getStatus, formatPeriods, formatClosedDays } from '../../src/index.js';
+
+    const shop = defineBusiness({
+      name: 'サンプル食堂',
+      weekly: {
+        mon: ['11:30-14:00', '17:00-23:00'], // 定休日。祝日に当たった日だけ営業
+        tue: ['11:30-14:00', '17:00-23:00'],
+        wed: ['11:30-14:00', '17:00-23:00'],
+        thu: ['11:30-14:00', '17:00-23:00'],
+        fri: ['11:30-14:00', '17:00-翌2:00'],
+        sat: '11:30-翌2:00',
+        sun: '11:30-21:00',
+      },
+      closedDays: ['mon'],              // 月曜定休
+      closedDayOnHoliday: 'next-day',   // 祝日の場合は翌日
+      special: [
+        { from: '2026-12-31', to: '2027-01-03', note: '年末年始休業' },
+        { date: '2026-12-30', hours: '11:30-15:00', note: '短縮営業' },
+      ],
+    });
+
+    const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+    // 休業日・特別な日のラベル（色だけに頼らず、文字でも分かるようにする）
+    function dayLabel(day) {
+      if (day.reason === 'special') return day.note ?? (day.open ? '特別営業' : '臨時休業');
+      if (day.open) return null;
+      switch (day.reason) {
+        case 'closedDay': return '定休日';
+        case 'closedDayShifted': return '振替休業';
+        case 'holiday': return '祝日休業';
+        default: return '休み';
+      }
+    }
+
+    /** 1か月分の <tr> を HTML 文字列で返す */
+    function buildRows(days, today) {
+      const cells = [];
+      const offset = WEEKDAYS.indexOf(days[0].weekday); // 日曜始まり
+      for (let i = 0; i < offset; i++) cells.push('<td class="empty"></td>');
+      for (const day of days) {
+        const label = dayLabel(day);
+        // 祝日の営業時間や臨時営業など、いつもと違う時間のときだけ時間を出す
+        const showHours = day.open && (day.reason === 'special' || day.reason === 'holiday');
+        const classes = [day.weekday];
+        if (day.holidayName) classes.push('holiday');
+        if (!day.open) classes.push('closed');
+        else if (showHours) classes.push('special');
+        cells.push(
+          `<td class="${classes.join(' ')}"${day.date === today ? ' aria-current="date"' : ''}>`
+          + `<span class="num">${Number(day.date.slice(8))}<span class="vh">日</span></span>`
+          + (day.holidayName ? `<span class="hol">${esc(day.holidayName)}</span>` : '')
+          + (label ? `<span class="tag">${esc(label)}</span>` : '')
+          + (showHours ? `<span class="hrs">${esc(formatPeriods(day.periods, { separator: ' ' }))}</span>` : '')
+          + '</td>',
+        );
+      }
+      while (cells.length % 7) cells.push('<td class="empty"></td>');
+      const rows = [];
+      for (let i = 0; i < cells.length; i += 7) rows.push(`<tr>${cells.slice(i, i + 7).join('')}</tr>`);
+      return rows.join('');
+    }
+
+    // 「今日」はブラウザのタイムゾーンではなく、お店のタイムゾーン（日本時間）で決める
+    const today = getStatus(shop).now.date;
+    let year = Number(today.slice(0, 4));
+    let month = Number(today.slice(5, 7));
+
+    function render() {
+      const days = getMonthSchedule(shop, year, month);
+      document.getElementById('title').textContent = `${year}年${month}月`;
+      document.getElementById('days').innerHTML = buildRows(days, today);
+      const closed = days.filter((d) => !d.open).map((d) => `${Number(d.date.slice(8))}日`);
+      document.getElementById('closed-list').textContent =
+        `${month}月の休業日：${closed.length ? closed.join('、') : 'なし'}（定休日：${formatClosedDays(shop)}）`;
+    }
+
+    function move(delta) {
+      month += delta;
+      if (month < 1) { month = 12; year -= 1; }
+      if (month > 12) { month = 1; year += 1; }
+      render();
+    }
+
+    document.getElementById('prev').addEventListener('click', () => move(-1));
+    document.getElementById('next').addEventListener('click', () => move(1));
+    render();
+  </script>
+</body>
+</html>

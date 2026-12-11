@@ -1,0 +1,17 @@
+---
+// 使い方の例。普段はレイアウト（src/layouts/〜.astro）の <head> に EigyoJsonLd を入れます
+import Eigyo from '../components/Eigyo.astro';
+import EigyoJsonLd from '../components/EigyoJsonLd.astro';
+---
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>サンプル食堂</title>
+    <EigyoJsonLd />
+  </head>
+  <body>
+    <h1>サンプル食堂</h1>
+    <Eigyo />
+  </body>
+</html>

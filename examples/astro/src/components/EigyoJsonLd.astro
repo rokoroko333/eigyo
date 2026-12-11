@@ -1,0 +1,10 @@
+---
+// <head> の中に置く構造化データ（JSON-LD）。ビルド時に生成されます。
+// 特別な日（祝日・臨時休業など）はビルドした日から60日分だけ入るので、月に1回以上は再ビルドしてください。
+import { toJsonLdScript } from 'eigyo';
+import { shop, jsonLdOptions } from '../data/shop.js';
+
+// toJsonLdScript は < を < にエスケープ済みなので、そのまま埋め込めます
+const html = toJsonLdScript(shop, jsonLdOptions);
+---
+<Fragment set:html={html} />

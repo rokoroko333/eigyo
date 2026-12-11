@@ -11,6 +11,34 @@ export const CONFIRMED_THROUGH = 2027;
 
 const cache = new Map();
 
+/** 祝日の英語名 */
+export const HOLIDAY_NAMES_EN = Object.freeze({
+  元日: "New Year's Day",
+  成人の日: 'Coming of Age Day',
+  建国記念の日: 'National Foundation Day',
+  天皇誕生日: "The Emperor's Birthday",
+  春分の日: 'Vernal Equinox Day',
+  昭和の日: 'Showa Day',
+  憲法記念日: 'Constitution Memorial Day',
+  みどりの日: 'Greenery Day',
+  こどもの日: "Children's Day",
+  海の日: 'Marine Day',
+  山の日: 'Mountain Day',
+  敬老の日: 'Respect for the Aged Day',
+  秋分の日: 'Autumnal Equinox Day',
+  スポーツの日: 'Sports Day',
+  文化の日: 'Culture Day',
+  勤労感謝の日: 'Labor Thanksgiving Day',
+  振替休日: 'Substitute Holiday',
+  国民の休日: "Citizens' Holiday",
+});
+
+function localize(name, locale) {
+  if (locale === undefined || locale === 'ja') return name;
+  if (locale === 'en') return HOLIDAY_NAMES_EN[name] ?? name;
+  throw new TypeError(`locale は "ja" か "en" です: ${locale}`);
+}
+
 function nthMonday(year, month, n) {
   const first = weekdayOf(formatDate(year, month, 1));
   return 1 + ((8 - first) % 7) + (n - 1) * 7;
@@ -87,18 +115,19 @@ function assertYear(year) {
 }
 
 /** その年の祝日一覧（日付順）: [{ date, name }] */
-export function getHolidays(year) {
+export function getHolidays(year, { locale } = {}) {
   assertYear(year);
   if (!cache.has(year)) cache.set(year, buildYear(year));
-  return [...cache.get(year)].map(([date, name]) => ({ date, name }));
+  return [...cache.get(year)].map(([date, name]) => ({ date, name: localize(name, locale) }));
 }
 
 /** 祝日名を返す。祝日でなければ null。対応範囲外の年は RangeError */
-export function getHolidayName(date) {
+export function getHolidayName(date, { locale } = {}) {
   const { year } = parseDate(date);
   assertYear(year);
   if (!cache.has(year)) cache.set(year, buildYear(year));
-  return cache.get(year).get(date) ?? null;
+  const name = cache.get(year).get(date);
+  return name === undefined ? null : localize(name, locale);
 }
 
 let warnedOutOfRange = false;
