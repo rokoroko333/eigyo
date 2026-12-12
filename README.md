@@ -1,5 +1,10 @@
 # eigyo（営業）
 
+[![CI](https://github.com/rokoroko333/eigyo/actions/workflows/ci.yml/badge.svg)](https://github.com/rokoroko333/eigyo/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/eigyo.svg)](https://www.npmjs.com/package/eigyo)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+![dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)
+
 日本のお店・会社のWebサイトのための、営業時間ライブラリです。
 
 - **祝日を自動で計算**（振替休日・国民の休日・春分／秋分の日まで対応、2020〜2099年）
@@ -19,7 +24,7 @@
 
 依存パッケージなし。Node.js 20 以上とブラウザで動きます（ES モジュールのみ。`import` で読み込んでください）。サーバーやブラウザのタイムゾーンに関係なく、お店のタイムゾーン（既定は日本時間）で判定します。
 
-[English README](./README.en.md)
+[English README](./README.en.md)（英語版にも使い方・設定・API をすべて載せています）
 
 ## インストール
 
