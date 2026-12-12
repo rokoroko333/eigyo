@@ -1,0 +1,49 @@
+name: 不具合の報告 / Bug report
+description: 営業判定・表示・JSON-LD・コマンドなどが思ったとおりに動かない / Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        報告ありがとうございます。日本語・英語どちらでも大丈夫です。/ Thanks! Japanese or English is fine.
+        お店の名前・住所・電話番号など、公開したくない情報は書かないでください。/ Please leave out anything you do not want public.
+  - type: textarea
+    id: config
+    attributes:
+      label: 設定 / Config
+      description: "`defineBusiness()` に渡した設定、または `parseHoursText()` に渡した文章 / The config or the hours text you used"
+      render: js
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: 呼び出したコード / Code
+      description: "日時はオフセット付きで書いてください（例: `new Date('2026-12-24T13:00:00+09:00')`）/ Include the time with its offset"
+      render: js
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待した結果 / Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 実際の結果 / Actual
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: eigyo のバージョン / eigyo version
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 実行環境 / Environment
+      placeholder: "Node.js 22 / Chrome 131 / WordPress …"

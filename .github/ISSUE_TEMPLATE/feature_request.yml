@@ -1,0 +1,26 @@
+name: 書けない営業ルール・機能の提案 / Rule that cannot be expressed, or a feature idea
+description: 実際のお店でよくあるのに eigyo で書けない営業ルールなど / A real-world business-hours rule eigyo cannot express yet
+labels: [enhancement]
+body:
+  - type: textarea
+    id: rule
+    attributes:
+      label: どんなルールですか / The rule
+      description: "お店のサイトや貼り紙に書いてある文章のままで大丈夫です。例: 「第2・第4水曜定休、ただし8月は無休」/ Paste the wording as the shop writes it"
+    validations:
+      required: true
+  - type: textarea
+    id: dates
+    attributes:
+      label: 具体的な日付での期待 / Expected results on real dates
+      description: "例: 2027-08-11（水）は営業、2027-09-08（水）は休み"
+  - type: textarea
+    id: tried
+    attributes:
+      label: 試したこと / What you tried
+      description: "`parseHoursText()` の結果や、今の設定で近い書き方など / e.g. the output of parseHoursText() or a close config"
+  - type: textarea
+    id: context
+    attributes:
+      label: どこで使いたいですか / Where would you use it
+      description: 業種（飲食店、工務店、美容室など）やサイトの作り（WordPress、Astro など）/ Kind of business and how the site is built
