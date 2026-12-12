@@ -1,0 +1,31 @@
+name: 祝日の誤り・法改正 / Holiday error or law change
+description: 祝日の日付や名前が違う、法改正・内閣府の発表に合わせたい / A holiday date or name is wrong, or the law changed
+labels: [bug]
+body:
+  - type: input
+    id: date
+    attributes:
+      label: 日付 / Date
+      placeholder: "2028-03-20"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: eigyo の結果 / What eigyo returns
+      description: "例: `getHolidayName('2028-03-20')` → null"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 正しい内容 / What it should be
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: 出典のURL / Source URL
+      description: 内閣府の「国民の祝日について」、官報、法令など / Cabinet Office page, official gazette or the law
+    validations:
+      required: true
