@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eigyo デモ — 営業時間の文章から「営業中」表示と構造化データを作る</title>
+  <meta name="description" content="日本のお店・会社サイト向けの営業時間ライブラリ eigyo を、ブラウザでそのまま試せるデモです。Try eigyo, a business-hours library for Japanese shop websites, in your browser.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fff; --fg: #222; --muted: #666; --line: #ddd; --panel: #f7f7f5;
+      --open: #0a7d3b; --closed: #b3261e; --accent: #0b57d0; --warn: #7a5200; --warn-bg: #fff4d6;
+      --closed-bg: #fdecea; --sun: #c62828; --sat: #1565c0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #161616; --fg: #eee; --muted: #aaa; --line: #3a3a3a; --panel: #202020;
+        --open: #5fd38d; --closed: #ff8a80; --accent: #8ab4f8; --warn: #ffd77a; --warn-bg: #3a2f12;
+        --closed-bg: #3b1d1b; --sun: #ff8a80; --sat: #82b1ff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg); color: var(--fg);
+      max-width: 60rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; line-height: 1.6;
+    }
+    header p { color: var(--muted); margin: 0.25rem 0; }
+    h1 { font-size: 1.6rem; margin: 0; }
+    h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+    a { color: var(--accent); }
+    .en { color: var(--muted); font-size: 0.85em; font-weight: normal; }
+    label { font-weight: 600; display: block; margin-bottom: 0.25rem; }
+    textarea, select, input {
+      font: inherit; color: inherit; background: var(--bg);
+      border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.5rem;
+    }
+    textarea { width: 100%; min-height: 5.5rem; resize: vertical; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: end; margin: 0.75rem 0; }
+    .row > div { min-width: 10rem; }
+    .presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0; }
+    .presets button {
+      font: inherit; font-size: 0.85rem; padding: 0.35rem 0.75rem; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--panel); color: inherit;
+    }
+    button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 3px solid var(--accent); outline-offset: 2px;
+    }
+    .grid { display: grid; gap: 1rem; grid-template-columns: 1fr; margin-top: 1rem; }
+    @media (min-width: 48rem) { .grid { grid-template-columns: 1fr 1fr; } }
+    section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1rem; min-width: 0; }
+    .wide { grid-column: 1 / -1; }
+    .status { font-size: 1.35rem; font-weight: 700; margin: 0; }
+    .status[data-open="true"] { color: var(--open); }
+    .status[data-open="false"] { color: var(--closed); }
+    .next, .closed-days { color: var(--muted); margin: 0.25rem 0 0; }
+    table { border-collapse: collapse; width: 100%; }
+    .hours td, .hours th { text-align: left; padding: 0.25rem 0.75rem 0.25rem 0; vertical-align: top; }
+    .hours .note { color: var(--muted); font-size: 0.85rem; display: block; }
+    .hours tr[data-open="false"] td { color: var(--closed); }
+    .cal { table-layout: fixed; }
+    .cal th, .cal td { border: 1px solid var(--line); text-align: center; padding: 0.2rem 0; font-size: 0.85rem; }
+    .cal th:first-child { color: var(--sun); }
+    .cal th:last-child { color: var(--sat); }
+    .cal td.closed { background: var(--closed-bg); color: var(--closed); }
+    .cal td.holiday { font-weight: 700; }
+    .cal td[aria-current="date"] { outline: 3px solid var(--open); outline-offset: -3px; }
+    .cal small { display: block; font-size: 0.65rem; color: var(--muted); overflow-wrap: anywhere; }
+    pre {
+      background: var(--bg); border: 1px solid var(--line); border-radius: 0.5rem;
+      padding: 0.75rem; overflow: auto; max-height: 24rem; font-size: 0.8rem; margin: 0;
+    }
+    ul.msgs { margin: 0.5rem 0 0; padding-left: 1.25rem; }
+    .warn { background: var(--warn-bg); color: var(--warn); border-radius: 0.5rem; padding: 0.5rem 0.75rem; margin-top: 0.5rem; }
+    .error { color: var(--closed); font-weight: 600; }
+    footer { margin-top: 2rem; color: var(--muted); font-size: 0.9rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>eigyo デモ <span class="en">Demo</span></h1>
+    <p>お店に書いてある営業時間の文章を入れると、「営業中」の表示・営業時間の表・営業カレンダー・構造化データ（JSON-LD）ができます。</p>
+    <p class="en">Paste the business hours a Japanese shop already has, and get an "open now" label, an hours table, a calendar and schema.org JSON-LD.</p>
+    <p><a href="https://github.com/rokoroko333/eigyo">GitHub</a> · <a href="https://www.npmjs.com/package/eigyo">npm</a> · <a href="https://github.com/rokoroko333/eigyo/blob/main/README.en.md">English README</a></p>
+  </header>
+
+  <main>
+    <section aria-labelledby="input-title">
+      <label id="input-title" for="text">営業時間の文章 <span class="en">Hours text (Japanese)</span></label>
+      <textarea id="text" spellcheck="false">平日 10:00〜19:00 / 土日祝 10:00〜18:00 / 水曜定休（祝日の場合は翌日）</textarea>
+      <div class="presets" role="group" aria-label="例 / Examples">
+        <button type="button" data-text="平日 10:00〜19:00 / 土日祝 10:00〜18:00 / 水曜定休（祝日の場合は翌日）">カフェ</button>
+        <button type="button" data-text="11:30〜14:00（L.O.13:30）、17:00〜翌1:00（L.O.24:30） 月曜定休（祝日の場合は翌日）">居酒屋（深夜・L.O.）</button>
+        <button type="button" data-text="月〜金 8:30〜17:30 土曜 9:00〜12:00 日曜・祝日・第2土曜休み">工務店</button>
+        <button type="button" data-text="9時半〜19時 毎週火曜・第1、第3月曜定休">美容室</button>
+        <button type="button" data-text="営業時間 10:00〜20:00 毎月15日・月末休み">商店</button>
+      </div>
+      <div class="row">
+        <div>
+          <label for="locale">表示の言語 <span class="en">Labels</span></label>
+          <select id="locale">
+            <option value="ja">日本語</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div>
+          <label for="at">日時 <span class="en">Date and time (JST)</span></label>
+          <input id="at" type="datetime-local">
+        </div>
+        <div>
+          <label for="type">業種（JSON-LD） <span class="en">schema.org type</span></label>
+          <select id="type">
+            <option>CafeOrCoffeeShop</option>
+            <option>Restaurant</option>
+            <option>BarOrPub</option>
+            <option>HomeAndConstructionBusiness</option>
+            <option>HairSalon</option>
+            <option>Store</option>
+            <option>LocalBusiness</option>
+          </select>
+        </div>
+      </div>
+      <p id="loading">読み込み中… <span class="en">Loading…</span></p>
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+
+    <div class="grid" id="results" hidden>
+      <section class="card" aria-labelledby="status-title">
+        <h2 id="status-title">いまの営業状況 <span class="en">Status</span></h2>
+        <p class="status" id="status" aria-live="polite"></p>
+        <p class="next" id="next"></p>
+        <p class="closed-days" id="closed-days"></p>
+      </section>
+
+      <section class="card" aria-labelledby="hours-title">
+        <h2 id="hours-title">営業時間の表 <span class="en">Hours</span></h2>
+        <table class="hours"><tbody id="hours"></tbody></table>
+      </section>
+
+      <section class="card" aria-labelledby="cal-title">
+        <h2 id="cal-title"></h2>
+        <table class="cal">
+          <thead><tr id="cal-head"></tr></thead>
+          <tbody id="cal"></tbody>
+        </table>
+      </section>
+
+      <section class="card" aria-labelledby="config-title">
+        <h2 id="config-title">読み取った設定 <span class="en">Config</span></h2>
+        <pre id="config"></pre>
+        <div id="warnings" class="warn" hidden>
+          <strong>推測したこと・読み取れなかった部分 <span class="en">Guesses and unread text</span></strong>
+          <ul class="msgs" id="warning-list"></ul>
+        </div>
+      </section>
+
+      <section class="card wide" aria-labelledby="jsonld-title">
+        <h2 id="jsonld-title">構造化データ（JSON-LD） <span class="en">for your &lt;head&gt;</span></h2>
+        <pre id="jsonld"></pre>
+      </section>
+
+      <section class="card wide" aria-labelledby="embed-title">
+        <h2 id="embed-title">サイトに貼るなら <span class="en">Embed on your site</span></h2>
+        <pre id="embed"></pre>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <p>すべてブラウザの中で動きます。入力した文章はどこにも送信しません。<span class="en">Everything runs in your browser; nothing you type is sent anywhere.</span></p>
+    <p>MIT License</p>
+  </footer>
+
+  <script type="module">
+    const VERSION = '0.2.0';
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, { dataset, ...props } = {}, ...children) => {
+      const node = Object.assign(document.createElement(tag), props);
+      if (dataset) Object.assign(node.dataset, dataset);
+      for (const c of children) if (c != null) node.append(c);
+      return node;
+    };
+
+    let lib;
+    try {
+      lib = await import(`https://cdn.jsdelivr.net/npm/eigyo@${VERSION}/+esm`);
+    } catch {
+      $('loading').textContent = 'ライブラリを読み込めませんでした。ネットワークを確かめてください。 / Could not load the library.';
+      throw new Error('eigyo could not be loaded');
+    }
+    const {
+      parseHoursText, defineBusiness, describeStatus, weeklyTable, formatClosedDays, calendarWeeks, toJsonLd,
+    } = lib;
+
+    // 日本時間の「いま」を datetime-local の初期値にする
+    const jstNow = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    }).format(new Date()).replace(' ', 'T');
+    $('at').value = jstNow;
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('text')) $('text').value = params.get('text');
+    if (params.get('locale') === 'en') $('locale').value = 'en';
+
+    function render() {
+      const text = $('text').value;
+      const locale = $('locale').value;
+      const at = new Date(`${$('at').value || jstNow}:00+09:00`);
+      $('error').hidden = true;
+      let parsed, shop;
+      try {
+        parsed = parseHoursText(text);
+        shop = defineBusiness({ name: 'サンプル', ...parsed.config });
+      } catch (e) {
+        $('error').textContent = e.message;
+        $('error').hidden = false;
+        $('results').hidden = true;
+        return;
+      }
+      $('results').hidden = false;
+
+      // 営業状況
+      const { label, nextLabel, status } = describeStatus(shop, at, { locale });
+      $('status').textContent = label;
+      $('status').dataset.open = String(status.open);
+      $('next').textContent = nextLabel ?? '';
+      const closed = formatClosedDays(shop, { locale, date: status.now.date });
+      $('closed-days').textContent = closed ? (locale === 'en' ? `Closed: ${closed}` : `定休日：${closed}`) : '';
+
+      // 表
+      const rows = weeklyTable(shop, { locale, startOn: 'mon', date: status.now.date }).map((r) =>
+        el('tr', { dataset: { open: String(r.open) } },
+          el('th', { scope: 'row', textContent: r.label }),
+          el('td', {}, r.text, r.note ? el('span', { className: 'note', textContent: r.note }) : null)));
+      $('hours').replaceChildren(...rows);
+
+      // カレンダー（日曜始まり）
+      const [y, m] = status.now.date.split('-').map(Number);
+      $('cal-title').textContent = locale === 'en' ? `Calendar ${y}-${String(m).padStart(2, '0')}` : `${y}年${m}月の営業カレンダー`;
+      const heads = locale === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['日', '月', '火', '水', '木', '金', '土'];
+      $('cal-head').replaceChildren(...heads.map((h) => el('th', { scope: 'col', textContent: h })));
+      const weeks = calendarWeeks(shop, y, m).map((week) => el('tr', {}, ...week.map((d) => {
+        if (!d) return el('td');
+        const td = el('td', {}, String(d.day));
+        if (!d.open) td.classList.add('closed');
+        if (d.holidayName) { td.classList.add('holiday'); td.append(el('small', { textContent: d.holidayName })); }
+        else if (!d.open) td.append(el('small', { textContent: locale === 'en' ? 'closed' : '休' }));
+        if (d.date === status.now.date) td.setAttribute('aria-current', 'date');
+        td.title = d.open ? '' : (d.holidayName ?? '');
+        return td;
+      })));
+      $('cal').replaceChildren(...weeks);
+
+      // 設定と注意
+      $('config').textContent = JSON.stringify(parsed.config, null, 2);
+      const msgs = [...parsed.warnings.map((w) => `⚠ ${w}`), ...parsed.unparsed.map((u) => `読み取れなかった部分 / Not read: 「${u}」`)];
+      $('warning-list').replaceChildren(...msgs.map((t) => el('li', { textContent: t })));
+      $('warnings').hidden = msgs.length === 0;
+
+      // JSON-LD
+      const origWarn = console.warn;
+      console.warn = () => {}; // デモでは住所なしの警告を出さない
+      try {
+        const ld = toJsonLd(shop, { type: $('type').value, url: 'https://example.com', address: '埼玉県入間市', from: status.now.date, days: 60 });
+        $('jsonld').textContent = `<script type="application/ld+json">\n${JSON.stringify(ld, null, 2)}\n<\/script>`;
+      } finally {
+        console.warn = origWarn;
+      }
+
+      // 貼るコード
+      const attr = text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/\n/g, ' ');
+      $('embed').textContent =
+        `<script type="module" src="https://cdn.jsdelivr.net/npm/eigyo@${VERSION}/src/element.js"><\/script>\n` +
+        `<eigyo-hours${locale === 'en' ? ' locale="en"' : ''} text="${attr}"></eigyo-hours>`;
+    }
+
+    for (const b of document.querySelectorAll('.presets button')) {
+      b.addEventListener('click', () => { $('text').value = b.dataset.text; render(); });
+    }
+    for (const id of ['text', 'locale', 'at', 'type']) $(id).addEventListener('input', render);
+    $('loading').hidden = true;
+    render();
+  </script>
+</body>
+</html>

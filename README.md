@@ -278,6 +278,7 @@ npx eigyo holidays 2027 --locale en
 
 ## フレームワークでの使い方
 
+- [ブラウザで試せるデモ](./docs/)（営業時間の文章 → 営業中表示・表・カレンダー・JSON-LD）
 - [Astro](./examples/astro/)
 - [Next.js（App Router）](./examples/nextjs/)
 - [WordPress](./examples/wordpress/)
